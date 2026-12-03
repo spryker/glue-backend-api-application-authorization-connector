@@ -42,6 +42,8 @@ class GlueBackendApiApplicationAuthorizationConnectorDependencyProvider extends 
     }
 
     /**
+     * @api
+     *
      * @return array<\Spryker\Zed\GlueBackendApiApplicationAuthorizationConnectorExtension\Dependency\Plugin\ProtectedPathCollectionExpanderPluginInterface>
      */
     protected function getProtectedPathCollectionExpanderPlugins(): array
