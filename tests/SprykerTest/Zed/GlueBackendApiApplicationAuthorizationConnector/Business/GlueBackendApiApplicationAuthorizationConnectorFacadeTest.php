@@ -16,6 +16,7 @@ use Generated\Shared\Transfer\GlueResourceMethodCollectionTransfer;
 use Generated\Shared\Transfer\GlueResourceMethodConfigurationTransfer;
 use Generated\Shared\Transfer\ResourceContextTransfer;
 use Generated\Shared\Transfer\RouteTransfer;
+use Spryker\Glue\GlueApplication\Router\ResourceRouter\Uri\UriParser;
 
 /**
  * Auto-generated group annotations
@@ -314,6 +315,160 @@ class GlueBackendApiApplicationAuthorizationConnectorFacadeTest extends Unit
 
         // Assert
         $this->assertTrue($result);
+    }
+
+    /**
+     * @dataProvider getRouteSpellingsResolvedToTestRouteDataProvider
+     */
+    public function testIsProtectedReturnsTrueForRouteSpellingResolvedToProtectedFullyQualifiedPath(string $route): void
+    {
+        // Arrange
+        $this->tester->mockConfigMethod(static::CONFIG_METHOD_NAME, [
+            '/testRoute' => [
+                static::IS_REGULAR_EXPRESSION => false,
+            ],
+        ]);
+
+        // Act
+        $result = $this->tester->getFacade()->isProtected((new RouteTransfer())->setRoute($route)->setMethod('get'));
+
+        // Assert
+        $this->assertTrue($result);
+    }
+
+    /**
+     * @dataProvider getRouteSpellingsResolvedToTestRouteDataProvider
+     */
+    public function testIsProtectedReturnsTrueForRouteSpellingResolvedToProtectedRegularExpression(string $route): void
+    {
+        // Arrange
+        $this->tester->mockConfigMethod(static::CONFIG_METHOD_NAME, [
+            '#^/testRoute$#' => [
+                static::IS_REGULAR_EXPRESSION => true,
+            ],
+        ]);
+
+        // Act
+        $result = $this->tester->getFacade()->isProtected((new RouteTransfer())->setRoute($route)->setMethod('get'));
+
+        // Assert
+        $this->assertTrue($result);
+    }
+
+    /**
+     * @dataProvider getRouteSpellingsResolvedToTestRouteDataProvider
+     */
+    public function testIsProtectedReturnsTrueForRouteSpellingResolvedToFullyQualifiedPathConfiguredWithTrailingSlash(string $route): void
+    {
+        // Arrange
+        $this->tester->mockConfigMethod(static::CONFIG_METHOD_NAME, [
+            '/testRoute/' => [
+                static::IS_REGULAR_EXPRESSION => false,
+            ],
+        ]);
+
+        // Act
+        $result = $this->tester->getFacade()->isProtected((new RouteTransfer())->setRoute($route)->setMethod('get'));
+
+        // Assert
+        $this->assertTrue($result);
+    }
+
+    /**
+     * The checker repeats the separator trimming of the resource router, so this test feeds both the same spellings:
+     * a change of the router's trimming that the checker does not follow fails here.
+     *
+     * @dataProvider getRouteSpellingsDataProvider
+     */
+    public function testIsProtectedFollowsTheResourceRouterResolutionOfRouteSpelling(string $route): void
+    {
+        // Arrange
+        $this->tester->mockConfigMethod(static::CONFIG_METHOD_NAME, [
+            '/testRoute' => [
+                static::IS_REGULAR_EXPRESSION => false,
+            ],
+        ]);
+        $isRoutedToTestRoute = (new UriParser())->parse($route) === (new UriParser())->parse('/testRoute');
+
+        // Act
+        $result = $this->tester->getFacade()->isProtected((new RouteTransfer())->setRoute($route)->setMethod('get'));
+
+        // Assert
+        $this->assertSame($isRoutedToTestRoute, $result);
+    }
+
+    public function testIsProtectedReturnsFalseForRouteSpellingResolvedToOtherPath(): void
+    {
+        // Arrange
+        $this->tester->mockConfigMethod(static::CONFIG_METHOD_NAME, [
+            '/testRoute' => [
+                static::IS_REGULAR_EXPRESSION => false,
+            ],
+        ]);
+
+        // Act
+        $result = $this->tester->getFacade()->isProtected((new RouteTransfer())->setRoute('//testRoute-other')->setMethod('get'));
+
+        // Assert
+        $this->assertFalse($result);
+    }
+
+    public function testAuthorizeReturnsFalseForAnonymousRequestWithDuplicatedLeadingSlashOnProtectedPath(): void
+    {
+        // Arrange
+        $this->tester->mockConfigMethod(static::CONFIG_METHOD_NAME, [
+            '/testRoute' => [
+                static::IS_REGULAR_EXPRESSION => false,
+            ],
+        ]);
+        $authorizationRequestTransfer = $this->tester->createAuthorizationRequestTransfer([
+            static::METHOD => 'get',
+            static::PATH => '//testRoute',
+        ]);
+
+        // Act
+        $result = $this->tester->getFacade()->authorize($authorizationRequestTransfer);
+
+        // Assert
+        $this->assertFalse($result);
+    }
+
+    /**
+     * @return array<string, list<string>>
+     */
+    public static function getRouteSpellingsResolvedToTestRouteDataProvider(): array
+    {
+        return [
+            'canonical path' => ['/testRoute'],
+            'duplicated leading slash' => ['//testRoute'],
+            'leading backslash' => ['/\testRoute'],
+            'trailing slash' => ['/testRoute/'],
+            'trailing backslash' => ['/testRoute\\'],
+        ];
+    }
+
+    /**
+     * @return array<string, list<string>>
+     */
+    public static function getRouteSpellingsDataProvider(): array
+    {
+        return [
+            'canonical path' => ['/testRoute'],
+            'no leading separator' => ['testRoute'],
+            'several leading slashes' => ['///testRoute'],
+            'only a leading backslash' => ['\\testRoute'],
+            'mixed separators around' => ['/\\/testRoute/\\'],
+            'several trailing slashes' => ['/testRoute//'],
+            'leading space' => [' /testRoute'],
+            'trailing space' => ['/testRoute '],
+            'trailing tab' => ["/testRoute\t"],
+            'leading dot segment' => ['/./testRoute'],
+            'trailing dot segment' => ['/testRoute/.'],
+            'percent-encoded leading slash' => ['/%2FtestRoute'],
+            'percent-encoded trailing backslash' => ['/testRoute%5C'],
+            'item of the route' => ['/testRoute/1'],
+            'other route with the same prefix' => ['/testRouteOther'],
+        ];
     }
 
     public function testAuthorizeReturnsFalseForAnonymousRequestWhenGetCollectionResourceMethodConfigured(): void

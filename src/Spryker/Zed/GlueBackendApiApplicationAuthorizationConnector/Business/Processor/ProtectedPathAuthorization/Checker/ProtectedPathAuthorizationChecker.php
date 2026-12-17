@@ -45,6 +45,8 @@ class ProtectedPathAuthorizationChecker implements ProtectedPathAuthorizationChe
         'getCollection' => 'get',
     ];
 
+    protected const string ROUTE_SEPARATOR_CHARACTERS = '\/';
+
     /**
      * @var \Spryker\Zed\GlueBackendApiApplicationAuthorizationConnector\GlueBackendApiApplicationAuthorizationConnectorConfig
      */
@@ -95,18 +97,40 @@ class ProtectedPathAuthorizationChecker implements ProtectedPathAuthorizationChe
         if ($protectedPaths === []) {
             return false;
         }
-        $path = $routeTransfer->getRouteOrFail();
         $method = $routeTransfer->getMethodOrFail();
+        $route = $routeTransfer->getRouteOrFail();
 
-        if ($this->isProtectedByPath($protectedPaths, $path, $method)) {
+        // The resource router resolves a resource route after trimming every leading and trailing `/` and `\`
+        // (`\Spryker\Glue\GlueApplication\Router\ResourceRouter\Uri\UriParser::splitPath()`),
+        // so `//resource` and `/resource\` reach `/resource`: a fully qualified path is compared trimmed on both sides,
+        // and a regular expression is matched against the raw and the trimmed path.
+        if ($this->isProtectedByPath($protectedPaths, $route, $method)) {
             return true;
         }
 
-        if ($this->isProtectedByRegularExpression($protectedPaths, $path, $method)) {
-            return true;
+        foreach ($this->getPathSpellings($route) as $path) {
+            if ($this->isProtectedByRegularExpression($protectedPaths, $path, $method)) {
+                return true;
+            }
         }
 
         return false;
+    }
+
+    /**
+     * @return list<string>
+     */
+    protected function getPathSpellings(string $path): array
+    {
+        return array_values(array_unique([
+            $path,
+            $this->getTrimmedPath($path),
+        ]));
+    }
+
+    protected function getTrimmedPath(string $path): string
+    {
+        return sprintf('/%s', trim($path, static::ROUTE_SEPARATOR_CHARACTERS));
     }
 
     /**
@@ -121,11 +145,15 @@ class ProtectedPathAuthorizationChecker implements ProtectedPathAuthorizationChe
         string $path,
         string $method
     ): bool {
-        if (
-            array_key_exists($path, $protectedPaths) &&
-            $this->checkIfRouteProtectedForMethods($protectedPaths[$path], $method)
-        ) {
-            return true;
+        $trimmedPath = $this->getTrimmedPath($path);
+
+        foreach ($protectedPaths as $protectedPathKey => $protectedPathData) {
+            if (
+                $this->getTrimmedPath((string)$protectedPathKey) === $trimmedPath
+                && $this->checkIfRouteProtectedForMethods($protectedPathData, $method)
+            ) {
+                return true;
+            }
         }
 
         return false;
